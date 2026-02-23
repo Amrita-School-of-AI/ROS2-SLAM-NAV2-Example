@@ -1,0 +1,445 @@
+# ============================================================
+# Nav2 (Navigation 2) — Full Stack Configuration
+# ============================================================
+#
+# Nav2 is the ROS 2 navigation framework. It provides:
+#
+#   1. AMCL — Localization (where am I on the map?)
+#   2. Planner — Global path planning (how do I get there?)
+#   3. Controller — Local trajectory control (follow the path)
+#   4. Costmaps — Obstacle maps (what's in my way?)
+#   5. Recovery behaviors — What to do when stuck
+#
+# This configuration file sets up ALL of these components.
+# Each section is heavily commented to explain what it does.
+#
+# ============================================================
+
+# ---------- AMCL (Adaptive Monte Carlo Localization) ----------
+# AMCL figures out WHERE the robot is on a known map by comparing
+# live lidar scans to the map. It maintains a "particle cloud"
+# of possible positions and converges on the correct one.
+
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # How often to publish the estimated pose (seconds)
+    min_particles: 500          # Minimum particles in the cloud
+    max_particles: 2000         # Maximum particles
+    update_min_d: 0.25          # Move this far (m) before updating
+    update_min_a: 0.2           # Rotate this much (rad) before updating
+
+    # Initial pose — where the robot starts (adjust if needed)
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      yaw: 0.0
+
+    # TF frames
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    global_frame_id: map
+
+    # Laser model (must match your lidar)
+    laser_max_range: 12.0
+    laser_min_range: 0.3
+    laser_model_type: likelihood_field  # Best for indoor environments
+    max_beams: 60                       # How many beams to use (more = slower but more accurate)
+
+    # Odometry model
+    robot_model_type: differential      # Differential drive robot
+    odom_model_type: diff-corrected
+
+    # How much to trust odometry (lower = trust odom less)
+    alpha1: 0.2   # Rotation noise from rotation
+    alpha2: 0.2   # Rotation noise from translation
+    alpha3: 0.2   # Translation noise from translation
+    alpha4: 0.2   # Translation noise from rotation
+    alpha5: 0.2   # Translation noise
+
+    # Transform tolerance
+    transform_tolerance: 1.0
+
+    # Resample interval
+    resample_interval: 1
+
+    # Recovery
+    recovery_alpha_slow: 0.0
+    recovery_alpha_fast: 0.0
+
+    tf_broadcast: true
+    set_initial_pose: true
+
+# ---------- BT NAVIGATOR ----------
+# The behavior tree (BT) navigator decides WHAT to do at a high level.
+# It orchestrates planning, controlling, and recovery.
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+
+    # Use the default navigate-to-pose behavior tree
+    # This tree: plan path → follow path → recover if stuck → retry
+    default_nav_to_pose_bt_xml: ""
+    default_nav_through_poses_bt_xml: ""
+
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition_bt_node
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+# ---------- CONTROLLER SERVER ----------
+# The controller generates velocity commands to follow a planned path.
+# We use the DWB (Dynamic Window Approach) controller.
+
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 10.0       # How fast to compute commands (Hz)
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+
+    # Progress checker — detect if robot is stuck
+    progress_checker_plugins: ["progress_checker"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+
+    # Goal checker — when to consider the goal reached
+    goal_checker_plugins: ["general_goal_checker"]
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25   # Within 25cm of goal position
+      yaw_goal_tolerance: 0.25  # Within ~14° of goal heading
+      stateful: true
+
+    # DWB controller — follows the path by sampling velocities
+    controller_plugins: ["FollowPath"]
+    FollowPath:
+      plugin: "dwb_core::DWBLocalPlanner"
+      debug_trajectory_details: true
+      min_vel_x: 0.0
+      min_vel_y: 0.0
+      max_vel_x: 0.3             # Max forward speed (m/s)
+      max_vel_y: 0.0             # No lateral movement (diff drive)
+      max_vel_theta: 1.0         # Max rotation speed (rad/s)
+      min_speed_xy: 0.0
+      max_speed_xy: 0.3
+      min_speed_theta: 0.0
+      acc_lim_x: 2.5
+      acc_lim_y: 0.0
+      acc_lim_theta: 3.2
+      decel_lim_x: -2.5
+      decel_lim_y: 0.0
+      decel_lim_theta: -3.2
+      vx_samples: 20
+      vy_samples: 5
+      vtheta_samples: 20
+      sim_time: 1.7              # How far ahead to simulate
+      linear_granularity: 0.05
+      angular_granularity: 0.025
+      transform_tolerance: 0.2
+      xy_goal_tolerance: 0.25
+      trans_stopped_velocity: 0.25
+      short_circuit_trajectory_evaluation: true
+      stateful: true
+
+      # Scoring critics — how DWB evaluates candidate trajectories
+      critics:
+        - RotateToGoal
+        - Oscillation
+        - BaseObstacle
+        - GoalAlign
+        - PathAlign
+        - PathDist
+        - GoalDist
+      BaseObstacle.scale: 0.02
+      PathAlign.scale: 32.0
+      PathAlign.forward_point_distance: 0.1
+      GoalAlign.scale: 24.0
+      GoalAlign.forward_point_distance: 0.1
+      PathDist.scale: 32.0
+      GoalDist.scale: 24.0
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+# ---------- PLANNER SERVER ----------
+# The planner computes a global path from the robot's position to
+# the goal. We use NavFn (A* / Dijkstra).
+
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 20.0
+
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5              # How close to the goal the plan needs to reach
+      use_astar: false            # Use Dijkstra (set true for A*)
+      allow_unknown: true         # Allow planning through unknown space
+
+# ---------- SMOOTHER SERVER ----------
+# Smooths planned paths for more natural robot movement.
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: true
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+# ---------- BEHAVIOR SERVER ----------
+# Recovery behaviors — what the robot does when it gets stuck.
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors::AssistedTeleop"
+
+    global_frame: odom
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+
+# ---------- GLOBAL COSTMAP ----------
+# A large map that shows where obstacles are in the whole environment.
+# Used by the planner for path planning.
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 1.0       # Update every 1 second
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint
+      robot_radius: 0.22          # Used for inflation (slightly > chassis)
+      resolution: 0.05            # 5cm per pixel (matches map resolution)
+
+      # Track unknown space (areas not yet explored)
+      track_unknown_space: true
+
+      # Costmap layers — stacked on top of each other
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+
+      # Static layer: loads the saved map as the base layer
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+
+      # Obstacle layer: adds real-time lidar detections
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: true           # Clear old obstacles when they disappear
+          marking: true            # Add new obstacles as they appear
+          data_type: "LaserScan"
+          raytrace_max_range: 12.0
+          raytrace_min_range: 0.3
+          obstacle_max_range: 10.0
+          obstacle_min_range: 0.3
+
+      # Inflation layer: adds a safety buffer around obstacles
+      # The robot avoids the inflated zone, not just the obstacle itself
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0   # How quickly cost drops with distance
+        inflation_radius: 0.55     # Inflate obstacles by this much (meters)
+
+      # Always send full costmap on first update
+      always_send_full_costmap: true
+
+# ---------- LOCAL COSTMAP ----------
+# A small, rolling window around the robot for real-time obstacle avoidance.
+# Used by the controller to dodge unexpected obstacles.
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 5.0       # Update more often than global
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+      robot_radius: 0.22
+      resolution: 0.05
+
+      # Rolling window: the costmap moves with the robot
+      rolling_window: true
+      width: 3                    # 3m × 3m window
+      height: 3
+
+      plugins: ["obstacle_layer", "inflation_layer"]
+
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          data_type: "LaserScan"
+          raytrace_max_range: 12.0
+          raytrace_min_range: 0.3
+          obstacle_max_range: 10.0
+          obstacle_min_range: 0.3
+
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+
+      always_send_full_costmap: true
+
+# ---------- MAP SERVER ----------
+# Loads and serves a saved map (.yaml + .pgm) for localization and planning.
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    yaml_filename: ""   # Set via launch argument
+
+# ---------- MAP SAVER ----------
+# Saves the current map to disk.
+
+map_saver:
+  ros__parameters:
+    use_sim_time: true
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+
+# ---------- LIFECYCLE MANAGER ----------
+# Manages the lifecycle of all Nav2 nodes.
+# Nodes go through: unconfigured → inactive → active
+
+lifecycle_manager:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true
+    node_names:
+      - controller_server
+      - planner_server
+      - smoother_server
+      - behavior_server
+      - bt_navigator
+
+lifecycle_manager_localization:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true
+    node_names:
+      - map_server
+      - amcl
+
+# ---------- VELOCITY SMOOTHER ----------
+# Smooths velocity commands to avoid jerky robot motion.
+
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: true
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.3, 0.0, 1.0]       # [linear_x, linear_y, angular_z]
+    min_velocity: [-0.3, 0.0, -1.0]
+    max_accel: [2.5, 0.0, 3.2]
+    max_decel: [-2.5, 0.0, -3.2]
+    odom_topic: odom
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+# ---------- WAYPOINT FOLLOWER ----------
+# Follows a sequence of waypoints (for advanced exercises).
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: true
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: true
+      waypoint_pause_duration: 200

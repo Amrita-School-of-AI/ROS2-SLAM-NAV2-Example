@@ -1,0 +1,90 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       LIDAR SENSOR
+       ============================================================
+
+       A 2D lidar (like a low-cost RPLidar) mounted on top of the
+       chassis. It shoots laser beams in a 360° circle and measures
+       the distance to the nearest obstacle in each direction.
+
+       In ROS 2 the lidar data appears as a LaserScan message on
+       the /scan topic. This is the primary sensor used by:
+         - SLAM Toolbox (to build maps)
+         - Nav2 costmaps (to detect obstacles)
+         - AMCL (to localize on a known map)
+
+       Gazebo simulates the lidar and publishes the data, which we
+       bridge to ROS 2 via ros_gz_bridge.
+       ============================================================ -->
+
+  <!-- Lidar properties -->
+  <xacro:property name="lidar_radius" value="0.04"/>
+  <xacro:property name="lidar_height" value="0.03"/>
+  <xacro:property name="lidar_mass"   value="0.2"/>
+
+  <!-- ==================== LIDAR LINK ==================== -->
+
+  <link name="lidar_link">
+    <visual>
+      <geometry>
+        <cylinder radius="${lidar_radius}" length="${lidar_height}"/>
+      </geometry>
+      <material name="red">
+        <color rgba="0.8 0.1 0.1 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <cylinder radius="${lidar_radius}" length="${lidar_height}"/>
+      </geometry>
+    </collision>
+    <xacro:cylinder_inertia m="${lidar_mass}" r="${lidar_radius}" l="${lidar_height}"/>
+  </link>
+
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <!-- Mounted on top center of the chassis -->
+    <origin xyz="0 0 ${chassis_height/2 + lidar_height/2}" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="lidar_link">
+    <material>Gazebo/Red</material>
+
+    <!-- Gazebo GPU lidar sensor — simulates a 360° 2D laser scanner -->
+    <sensor name="lidar_sensor" type="gpu_lidar">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <visualize>true</visualize>
+
+      <ray>
+        <scan>
+          <horizontal>
+            <!-- 640 samples over full 360° = ~0.56° resolution -->
+            <samples>640</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.3</min>      <!-- Minimum detection range (meters) -->
+          <max>12.0</max>     <!-- Maximum detection range (meters) -->
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.005</stddev>  <!-- Small noise for realism -->
+        </noise>
+      </ray>
+
+      <!-- Topic name in Gazebo (bridged to /scan in ROS 2) -->
+      <topic>/scan</topic>
+      <gz_frame_id>lidar_link</gz_frame_id>
+    </sensor>
+  </gazebo>
+
+</robot>

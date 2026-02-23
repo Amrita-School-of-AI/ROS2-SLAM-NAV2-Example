@@ -1,0 +1,4 @@
+# This directory holds saved maps from SLAM exercises.
+# Maps consist of two files:
+#   - <name>.pgm  — occupancy grid image
+#   - <name>.yaml — metadata (resolution, origin, thresholds)

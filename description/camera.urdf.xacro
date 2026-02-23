@@ -1,0 +1,88 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       CAMERA SENSOR
+       ============================================================
+
+       An RGB camera mounted at the front of the chassis.
+       Publishes images on /camera/image_raw (640×480, 30 Hz).
+
+       The camera is useful for:
+         - Visualizing what the robot "sees"
+         - Object detection exercises
+         - Understanding sensor placement and optical frames
+
+       Note: The camera_optical_frame follows the ROS convention
+       where Z points forward (into the scene), X points right,
+       and Y points down. This is different from the robot frame
+       where X is forward.
+       ============================================================ -->
+
+  <!-- Camera properties -->
+  <xacro:property name="camera_size" value="0.02"/>
+  <xacro:property name="camera_mass" value="0.05"/>
+
+  <!-- ==================== CAMERA LINK ==================== -->
+
+  <link name="camera_link">
+    <visual>
+      <geometry>
+        <box size="${camera_size} ${camera_size*2} ${camera_size}"/>
+      </geometry>
+      <material name="black">
+        <color rgba="0.1 0.1 0.1 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="${camera_size} ${camera_size*2} ${camera_size}"/>
+      </geometry>
+    </collision>
+    <xacro:box_inertia m="${camera_mass}" x="${camera_size}" y="${camera_size*2}" z="${camera_size}"/>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <!-- Front-center of the chassis, slightly above the top surface -->
+    <origin xyz="${chassis_length/2} 0 ${chassis_height/4}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Camera optical frame (ROS convention: Z forward, X right, Y down) -->
+  <link name="camera_optical_frame"/>
+
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <gazebo reference="camera_link">
+    <material>Gazebo/Black</material>
+
+    <sensor name="camera_sensor" type="camera">
+      <always_on>true</always_on>
+      <update_rate>30</update_rate>
+      <visualize>true</visualize>
+
+      <camera>
+        <horizontal_fov>1.3962634</horizontal_fov>  <!-- ~80° FOV -->
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.02</near>
+          <far>100</far>
+        </clip>
+      </camera>
+
+      <topic>/camera/image_raw</topic>
+      <camera_info_topic>/camera/camera_info</camera_info_topic>
+      <gz_frame_id>camera_optical_frame</gz_frame_id>
+    </sensor>
+  </gazebo>
+
+</robot>

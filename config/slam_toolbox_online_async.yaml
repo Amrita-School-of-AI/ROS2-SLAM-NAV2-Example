@@ -1,0 +1,123 @@
+# ============================================================
+# SLAM Toolbox — Online Asynchronous Configuration
+# ============================================================
+#
+# This is the RECOMMENDED mode for beginners.
+#
+# "Online" means the map is built in real-time as the robot moves.
+# "Asynchronous" means the SLAM algorithm processes scans in batches
+# whenever it has CPU time, rather than blocking on every single scan.
+#
+# Advantages:
+#   - Lower CPU usage than synchronous mode
+#   - Works well for slow-moving robots and teleoperation
+#   - Good enough accuracy for most indoor environments
+#
+# How it works:
+#   1. The robot drives around while the lidar collects scans
+#   2. SLAM Toolbox matches each scan to existing map features
+#   3. It builds a pose graph (a map of where the robot has been)
+#   4. Loop closures correct accumulated drift
+#   5. The final map can be saved as a .pgm image + .yaml metadata
+#
+# ============================================================
+
+slam_toolbox:
+  ros__parameters:
+
+    # ---------- Core Settings ----------
+
+    # Which SLAM mode to use (must match the node type being launched)
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # ---------- Sensor Settings ----------
+
+    # How far apart (in seconds) scans must be to create a new node
+    # Lower = more nodes = more detail but slower processing
+    minimum_time_interval: 0.5
+
+    # How far (meters) the robot must move to add a new scan to the map
+    minimum_travel_distance: 0.5
+
+    # How much (radians) the robot must rotate to add a new scan
+    minimum_travel_heading: 0.5
+
+    # Maximum range of the lidar (must match URDF sensor config)
+    scan_topic: /scan
+    mode: mapping
+
+    # ---------- Map Settings ----------
+
+    # Map resolution in meters per pixel
+    # 0.05 = each pixel represents 5cm × 5cm
+    resolution: 0.05
+
+    # Maximum laser range to use for mapping (should be <= lidar max range)
+    max_laser_range: 12.0
+
+    # Minimum laser range (ignore readings closer than this)
+    minimum_laser_range: 0.3
+
+    # ---------- Transform Settings ----------
+
+    # TF frame names — these must match your robot's TF tree
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+
+    # Use simulation time (REQUIRED for Gazebo)
+    use_sim_time: true
+
+    # Transform timeout (seconds) — how long to wait for TFs
+    transform_timeout: 0.2
+
+    # Publish the map → odom transform
+    transform_publish_period: 0.02
+
+    # ---------- Loop Closure ----------
+
+    # Enable loop closure detection
+    # When the robot revisits a place, SLAM corrects past errors
+    do_loop_closing: true
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # ---------- Scan Matching ----------
+
+    # Correlation search space (how far to look for matches)
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    # Fine-grained scan matching
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # ---------- Scan Buffering ----------
+
+    # How many scans to buffer
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+
+    # Use scan matching (if false, uses only odometry)
+    use_scan_matching: true
+    use_scan_barycenter: true
+
+    # ---------- Map Update ----------
+
+    # Throttle how often the map is published (saves CPU)
+    map_update_interval: 5.0
+
+    # Stack size for the SLAM thread
+    stack_size_to_use: 40000000
+
+    # Enable interactive mode for RViz plugin
+    enable_interactive_mode: true

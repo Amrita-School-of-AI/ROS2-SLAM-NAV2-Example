@@ -1,0 +1,186 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       ROBOT CORE — Differential-Drive Chassis
+       ============================================================
+
+       A simple box-shaped chassis with:
+         - base_footprint  (on the ground plane, no geometry)
+         - base_link       (the main chassis body)
+         - left_wheel      (cylindrical drive wheel)
+         - right_wheel     (cylindrical drive wheel)
+         - caster_wheel    (small sphere at the front for balance)
+
+       The robot drives by spinning the two wheels at different
+       speeds — this is called "differential drive".
+       ============================================================ -->
+
+  <!-- ==================== PROPERTIES ==================== -->
+
+  <!-- Chassis dimensions -->
+  <xacro:property name="chassis_length"  value="0.30"/>
+  <xacro:property name="chassis_width"   value="0.30"/>
+  <xacro:property name="chassis_height"  value="0.15"/>
+  <xacro:property name="chassis_mass"    value="5.0"/>
+
+  <!-- Drive wheels -->
+  <xacro:property name="wheel_radius"    value="0.05"/>
+  <xacro:property name="wheel_width"     value="0.04"/>
+  <xacro:property name="wheel_mass"      value="0.5"/>
+  <xacro:property name="wheel_offset_y"  value="${chassis_width/2 + wheel_width/2 + 0.005}"/>
+
+  <!-- Caster wheel (passive front wheel for balance) -->
+  <xacro:property name="caster_radius"   value="0.025"/>
+  <xacro:property name="caster_mass"     value="0.2"/>
+
+  <!-- ==================== INERTIA MACROS ==================== -->
+  <!-- These calculate the rotational inertia for basic shapes.
+       They are needed so Gazebo can simulate realistic physics. -->
+
+  <xacro:macro name="box_inertia" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${(1.0/12.0)*m*(y*y+z*z)}" ixy="0.0" ixz="0.0"
+               iyy="${(1.0/12.0)*m*(x*x+z*z)}" iyz="0.0"
+               izz="${(1.0/12.0)*m*(x*x+y*y)}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia" params="m r l">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${(1.0/12.0)*m*(3*r*r+l*l)}" ixy="0.0" ixz="0.0"
+               iyy="${(1.0/12.0)*m*(3*r*r+l*l)}" iyz="0.0"
+               izz="${(1.0/2.0)*m*r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertia" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${(2.0/5.0)*m*r*r}" ixy="0.0" ixz="0.0"
+               iyy="${(2.0/5.0)*m*r*r}" iyz="0.0"
+               izz="${(2.0/5.0)*m*r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ==================== BASE FOOTPRINT ==================== -->
+  <!-- An invisible frame sitting on the ground directly below
+       the robot's center. Nav2 uses this as the reference. -->
+
+  <link name="base_footprint"/>
+
+  <!-- base_link sits above base_footprint by the wheel radius
+       plus half the chassis height -->
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius + chassis_height/2}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ==================== CHASSIS (base_link) ==================== -->
+
+  <link name="base_link">
+    <visual>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="blue">
+        <color rgba="0.2 0.4 0.8 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+  </link>
+
+  <gazebo reference="base_link">
+    <material>Gazebo/Blue</material>
+  </gazebo>
+
+  <!-- ==================== DRIVE WHEELS ==================== -->
+  <!-- The two drive wheels are placed at the rear of the chassis.
+       They spin around the Y axis, and the robot turns by running
+       them at different speeds. -->
+
+  <!-- Wheel macro — creates one cylindrical wheel + continuous joint -->
+  <xacro:macro name="drive_wheel" params="prefix y_sign">
+    <link name="${prefix}_wheel">
+      <visual>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <material name="dark_grey">
+          <color rgba="0.2 0.2 0.2 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      </collision>
+      <xacro:cylinder_inertia m="${wheel_mass}" r="${wheel_radius}" l="${wheel_width}"/>
+    </link>
+
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel"/>
+      <origin xyz="${-chassis_length/2 + wheel_radius + 0.01} ${y_sign * wheel_offset_y} ${-chassis_height/2}"
+              rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.2" friction="0.1"/>
+    </joint>
+
+    <gazebo reference="${prefix}_wheel">
+      <material>Gazebo/DarkGrey</material>
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Instantiate left and right wheels -->
+  <xacro:drive_wheel prefix="left"  y_sign="1"/>
+  <xacro:drive_wheel prefix="right" y_sign="-1"/>
+
+  <!-- ==================== CASTER WHEEL ==================== -->
+  <!-- A small sphere at the front of the robot that rolls freely
+       on the ground, keeping the chassis level. -->
+
+  <link name="caster_wheel">
+    <visual>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+      <material name="white">
+        <color rgba="0.9 0.9 0.9 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+    </collision>
+    <xacro:sphere_inertia m="${caster_mass}" r="${caster_radius}"/>
+  </link>
+
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster_wheel"/>
+    <origin xyz="${chassis_length/2 - caster_radius - 0.02} 0 ${-chassis_height/2 - wheel_radius + caster_radius}"
+            rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="caster_wheel">
+    <material>Gazebo/White</material>
+    <!-- Low friction so the caster slides freely -->
+    <mu1>0.001</mu1>
+    <mu2>0.001</mu2>
+  </gazebo>
+
+</robot>

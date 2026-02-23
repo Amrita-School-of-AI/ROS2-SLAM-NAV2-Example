@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================================================
+       GAZEBO CONTROL PLUGINS
+       ============================================================
+
+       These plugins tell Gazebo how to simulate the robot's
+       actuators and publish state data back to ROS 2.
+
+       1. DiffDrive — Makes the robot move when you publish
+          velocity commands to /cmd_vel. Also publishes odometry
+          (the robot's estimated position) on /odom.
+
+       2. JointStatePublisher — Publishes the wheel joint angles
+          so robot_state_publisher can compute TF transforms.
+       ============================================================ -->
+
+  <!-- ==================== DIFFERENTIAL DRIVE ==================== -->
+  <!-- This plugin:
+       - Subscribes to /cmd_vel (geometry_msgs/Twist) for velocity commands
+       - Drives the left_wheel_joint and right_wheel_joint accordingly
+       - Publishes /odom (nav_msgs/Odometry) — the robot's estimated pose
+       - Publishes the odom → base_footprint TF transform -->
+
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system"
+            name="gz::sim::systems::DiffDrive">
+
+      <!-- Which joints to drive -->
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+
+      <!-- Wheel geometry (must match the URDF values) -->
+      <wheel_separation>${2 * wheel_offset_y}</wheel_separation>
+      <wheel_radius>${wheel_radius}</wheel_radius>
+
+      <!-- Limits -->
+      <max_linear_acceleration>1.0</max_linear_acceleration>
+      <max_angular_acceleration>2.0</max_angular_acceleration>
+      <max_linear_velocity>0.5</max_linear_velocity>
+      <max_angular_velocity>1.0</max_angular_velocity>
+
+      <!-- Topic names -->
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+
+      <!-- Frame names for the odometry TF -->
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+
+      <!-- Publish the odom → base_footprint transform -->
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+  </gazebo>
+
+  <!-- ==================== JOINT STATE PUBLISHER ==================== -->
+  <!-- Publishes the current angle of every joint in the simulation.
+       robot_state_publisher uses this to compute the full TF tree. -->
+
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+    </plugin>
+  </gazebo>
+
+</robot>
